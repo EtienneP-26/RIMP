@@ -41,7 +41,7 @@ const BACKGROUND: wgpu::Color = wgpu::Color {
 };
 
 /// Size of the image the user paints on, in pixels.
-const IMAGE_SIZE: (usize, usize) = (1024, 768);
+const IMAGE_SIZE: (usize, usize) = (4000, 3000);
 
 /// Pressure used when the device reports none (a mouse).
 const FULL_PRESSURE: f32 = 1.0;

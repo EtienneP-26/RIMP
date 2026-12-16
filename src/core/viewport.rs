@@ -5,7 +5,7 @@ use glam::{Affine2, Mat3, Vec2};
 /// Smallest allowed zoom.
 pub const MIN_ZOOM: f32 = 0.05;
 /// Largest allowed zoom.
-pub const MAX_ZOOM: f32 = 64.0;
+pub const MAX_ZOOM: f32 = 32.0;
 
 /// Transform between canvas space and screen space.
 #[derive(Clone, Copy, Debug, PartialEq)]
