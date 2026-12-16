@@ -1,22 +1,49 @@
-//! Brush stamps: filled disks.
+//! Brush stamps: soft disks.
 
+pub mod dab;
 pub mod stroke;
 
-use crate::core::{Pixel, Raster};
+use crate::core::{Pixel, Raster, blend_normal};
+use dab::dab_alpha;
 
-/// Paints a filled disk of `radius` centred on `center`.
-pub fn stamp_disk(image: &mut Raster, center: (f32, f32), radius: f32, color: Pixel) {
+/// Paints a soft disk of `radius` centred on `center`, composited over the image.
+pub fn stamp_disk(
+    image: &mut Raster,
+    center: (f32, f32),
+    radius: f32,
+    hardness: f32,
+    color: Pixel,
+) {
     let (cx, cy) = center;
-    let x_range = clamp_range(cx - radius, cx + radius, image.width());
-    let y_range = clamp_range(cy - radius, cy + radius, image.height());
+    let reach = radius + 1.0;
+    let x_range = clamp_range(cx - reach, cx + reach, image.width());
+    let y_range = clamp_range(cy - reach, cy + reach, image.height());
 
     for y in y_range {
         for x in x_range.clone() {
-            let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
-            if dx * dx + dy * dy < radius * radius {
-                image.set(x, y, color);
+            let dist = (x as f32 + 0.5 - cx).hypot(y as f32 + 0.5 - cy);
+            let coverage = dab_alpha(dist, radius, hardness);
+            if coverage > 0.0 {
+                blend_pixel(image, x, y, scaled(color, coverage));
             }
         }
+    }
+}
+
+/// Composites `src` over the pixel at `(x, y)`.
+fn blend_pixel(image: &mut Raster, x: usize, y: usize, src: Pixel) {
+    if let Some(dst) = image.get(x, y) {
+        image.set(x, y, blend_normal(src, dst));
+    }
+}
+
+/// Scales a premultiplied pixel by a coverage factor.
+fn scaled(p: Pixel, k: f32) -> Pixel {
+    Pixel {
+        r: p.r * k,
+        g: p.g * k,
+        b: p.b * k,
+        a: p.a * k,
     }
 }
 
@@ -47,7 +74,7 @@ mod tests {
     #[test]
     fn disk_paints_center_but_not_corners() {
         let mut image = empty(11, 11);
-        stamp_disk(&mut image, (5.5, 5.5), 3.0, BLACK);
+        stamp_disk(&mut image, (5.5, 5.5), 3.0, 1.0, BLACK);
         assert_eq!(image.get(5, 5), Some(BLACK));
         assert_eq!(image.get(0, 0), Some(Pixel::default()));
         assert_eq!(image.get(8, 8), Some(Pixel::default()));
@@ -58,7 +85,7 @@ mod tests {
     fn bigger_disk_covers_more_pixels() {
         let count = |radius| {
             let mut image = empty(21, 21);
-            stamp_disk(&mut image, (10.5, 10.5), radius, BLACK);
+            stamp_disk(&mut image, (10.5, 10.5), radius, 1.0, BLACK);
             image.pixels().iter().filter(|p| **p == BLACK).count()
         };
         assert!(count(5.0) > count(2.0));
@@ -68,7 +95,7 @@ mod tests {
     #[test]
     fn zero_radius_disk_paints_nothing() {
         let mut image = empty(5, 5);
-        stamp_disk(&mut image, (2.5, 2.5), 0.0, BLACK);
+        stamp_disk(&mut image, (2.5, 2.5), 0.0, 1.0, BLACK);
         assert_eq!(image, empty(5, 5));
     }
 
@@ -76,8 +103,8 @@ mod tests {
     #[test]
     fn disk_overflowing_edges_does_not_panic() {
         let mut image = empty(5, 5);
-        stamp_disk(&mut image, (-3.0, 100.0), 10.0, BLACK);
-        stamp_disk(&mut image, (0.0, 0.0), 3.0, BLACK);
+        stamp_disk(&mut image, (-3.0, 100.0), 10.0, 1.0, BLACK);
+        stamp_disk(&mut image, (0.0, 0.0), 3.0, 1.0, BLACK);
         assert_eq!(image.get(0, 0), Some(BLACK));
     }
 }
