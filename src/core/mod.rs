@@ -1,6 +1,7 @@
 //! Core image data types: pixels, tiles, rasters, blending and viewport.
 
 pub mod blend;
+pub mod mipmap;
 pub mod pixel;
 pub mod raster;
 pub mod tile;
