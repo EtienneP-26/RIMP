@@ -2,6 +2,7 @@
 
 use egui_wgpu::wgpu;
 use glam::{Mat3, Vec2};
+use std::cell::Cell;
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use wgpu::{
     AddressMode, BindGroup, BindGroupDescriptor, BindGroupEntry, BindingResource, Buffer,
@@ -14,10 +15,15 @@ use wgpu::{
 
 use crate::core::viewport::Viewport;
 
+/// Zoom from which pixels are shown sharp (nearest) instead of smoothed.
+const NEAREST_ZOOM: f32 = 2.0;
+
 /// An RGBA8 image drawn over the whole window.
 pub struct Canvas {
     pipeline: RenderPipeline,
-    bind_group: BindGroup,
+    nearest_group: BindGroup,
+    linear_group: BindGroup,
+    filter: Cell<FilterMode>,
     texture: Texture,
     size: Extent3d,
     view_buffer: Buffer,
@@ -42,10 +48,14 @@ impl Canvas {
         write_pixels(queue, &texture, size, rgba);
         let pipeline = create_pipeline(device, target_format);
         let view_buffer = create_view_buffer(device, width, height);
-        let bind_group = create_bind_group(device, &pipeline, &texture, &view_buffer);
+        let group = |mode| create_bind_group(device, &pipeline, &texture, &view_buffer, mode);
+        let nearest_group = group(FilterMode::Nearest);
+        let linear_group = group(FilterMode::Linear);
         Self {
             pipeline,
-            bind_group,
+            nearest_group,
+            linear_group,
+            filter: Cell::new(filter_for_zoom(Viewport::default().zoom)),
             texture,
             size,
             view_buffer,
@@ -69,8 +79,9 @@ impl Canvas {
         write_region(queue, &self.texture, origin, extent, rgba);
     }
 
-    /// Sends the viewport to the shader.
+    /// Sends the viewport to the shader and picks the filter for its zoom.
     pub fn set_viewport(&self, queue: &Queue, viewport: &Viewport) {
+        self.filter.set(filter_for_zoom(viewport.zoom));
         let bytes = view_bytes(viewport, self.size.width, self.size.height);
         queue.write_buffer(&self.view_buffer, 0, &bytes);
     }
@@ -78,8 +89,21 @@ impl Canvas {
     /// Draws the image over the whole render target.
     pub fn draw(&self, pass: &mut RenderPass<'_>) {
         pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, &self.bind_group, &[]);
+        let group = match self.filter.get() {
+            FilterMode::Linear => &self.linear_group,
+            FilterMode::Nearest => &self.nearest_group,
+        };
+        pass.set_bind_group(0, group, &[]);
         pass.draw(0..3, 0..1);
+    }
+}
+
+/// Chooses smooth filtering when zoomed out and nearest when zoomed in.
+fn filter_for_zoom(zoom: f32) -> FilterMode {
+    if zoom < NEAREST_ZOOM {
+        FilterMode::Linear
+    } else {
+        FilterMode::Nearest
     }
 }
 
@@ -117,13 +141,13 @@ fn create_texture(device: &Device, size: Extent3d) -> Texture {
     })
 }
 
-/// Creates the nearest-neighbour sampler that clamps at the edges.
-fn create_sampler(device: &Device) -> Sampler {
+/// Creates the sampler with the given filter that clamps at the edges.
+fn create_sampler(device: &Device, filter: FilterMode) -> Sampler {
     device.create_sampler(&SamplerDescriptor {
         address_mode_u: AddressMode::ClampToEdge,
         address_mode_v: AddressMode::ClampToEdge,
-        mag_filter: FilterMode::Nearest,
-        min_filter: FilterMode::Nearest,
+        mag_filter: filter,
+        min_filter: filter,
         ..Default::default()
     })
 }
@@ -143,9 +167,10 @@ fn create_bind_group(
     pipeline: &RenderPipeline,
     texture: &Texture,
     view_buffer: &Buffer,
+    filter: FilterMode,
 ) -> BindGroup {
     let view = texture.create_view(&TextureViewDescriptor::default());
-    let sampler = create_sampler(device);
+    let sampler = create_sampler(device, filter);
     device.create_bind_group(&BindGroupDescriptor {
         label: Some("canvas bind group"),
         layout: &pipeline.get_bind_group_layout(0),
@@ -233,6 +258,15 @@ fn fragment_state<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Low zooms are smoothed, high zooms stay sharp.
+    #[test]
+    fn filter_switches_at_threshold() {
+        assert_eq!(filter_for_zoom(1.0), FilterMode::Linear);
+        assert_eq!(filter_for_zoom(1.99), FilterMode::Linear);
+        assert_eq!(filter_for_zoom(2.0), FilterMode::Nearest);
+        assert_eq!(filter_for_zoom(64.0), FilterMode::Nearest);
+    }
 
     /// An identity viewport leaves the uv unchanged.
     #[test]
