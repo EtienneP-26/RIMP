@@ -1,4 +1,6 @@
-//! Brush stamps: filled disks and gap-free lines of disks.
+//! Brush stamps: filled disks.
+
+pub mod stroke;
 
 use crate::core::{Pixel, Raster};
 
@@ -15,18 +17,6 @@ pub fn stamp_disk(image: &mut Raster, center: (f32, f32), radius: f32, color: Pi
                 image.set(x, y, color);
             }
         }
-    }
-}
-
-/// Paints disks from one point to another with no gap.
-pub fn stamp_line(image: &mut Raster, from: (f32, f32), to: (f32, f32), radius: f32, color: Pixel) {
-    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
-    let step = (radius / 2.0).max(0.5);
-    let count = ((dx * dx + dy * dy).sqrt() / step).ceil().max(1.0) as usize;
-
-    for i in 0..=count {
-        let t = i as f32 / count as f32;
-        stamp_disk(image, (from.0 + dx * t, from.1 + dy * t), radius, color);
     }
 }
 
@@ -89,23 +79,5 @@ mod tests {
         stamp_disk(&mut image, (-3.0, 100.0), 10.0, BLACK);
         stamp_disk(&mut image, (0.0, 0.0), 3.0, BLACK);
         assert_eq!(image.get(0, 0), Some(BLACK));
-    }
-
-    /// Checks a line joins both points with no gap.
-    #[test]
-    fn line_joins_both_points_without_gap() {
-        let mut image = empty(40, 5);
-        stamp_line(&mut image, (2.5, 2.5), (37.5, 2.5), 1.0, BLACK);
-        for x in 2..38 {
-            assert_eq!(image.get(x, 2), Some(BLACK), "gap at x = {x}");
-        }
-    }
-
-    /// Checks a zero-length line stamps one disk.
-    #[test]
-    fn zero_length_line_stamps_one_disk() {
-        let mut image = empty(5, 5);
-        stamp_line(&mut image, (2.5, 2.5), (2.5, 2.5), 1.0, BLACK);
-        assert_eq!(image.get(2, 2), Some(BLACK));
     }
 }

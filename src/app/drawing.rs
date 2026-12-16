@@ -1,8 +1,10 @@
 //! The image being painted and the stroke in progress.
 
-use crate::brush::{stamp_disk, stamp_line};
+use crate::brush::stamp_disk;
+use crate::brush::stroke::{Sample, StrokeEngine};
 use crate::core::{Pixel, Raster};
 use crate::io::pixels_to_rgba8;
+use glam::Vec2;
 
 /// Radius of the brush, in canvas pixels, at full pressure.
 const MAX_RADIUS: f32 = 8.0;
@@ -26,10 +28,10 @@ const INK: Pixel = Pixel {
 /// A changed rectangle `(x, y, width, height)` and its RGBA8 bytes.
 pub type TileUpdate = ((usize, usize, usize, usize), Vec<u8>);
 
-/// The image and the last point of the stroke in progress.
+/// The image and the engine shaping the stroke in progress.
 pub struct Drawing {
     raster: Raster,
-    last_point: Option<(f32, f32)>,
+    engine: StrokeEngine,
 }
 
 impl Drawing {
@@ -37,7 +39,7 @@ impl Drawing {
     pub fn new(width: usize, height: usize) -> Self {
         Self {
             raster: Raster::new(width, height, PAPER),
-            last_point: None,
+            engine: StrokeEngine::new(MAX_RADIUS),
         }
     }
 
@@ -62,18 +64,18 @@ impl Drawing {
 
     /// Paints at a point, joined to the previous point of the stroke.
     pub fn paint(&mut self, point: (f32, f32), pressure: f32) {
-        let radius = radius(pressure);
-
-        match self.last_point {
-            Some(last) => stamp_line(&mut self.raster, last, point, radius, INK),
-            None => stamp_disk(&mut self.raster, point, radius, INK),
+        let sample = Sample {
+            pos: Vec2::new(point.0, point.1),
+            pressure: clean_pressure(pressure),
+        };
+        for dab in self.engine.push(sample) {
+            stamp_disk(&mut self.raster, (dab.pos.x, dab.pos.y), dab.radius, INK);
         }
-        self.last_point = Some(point);
     }
 
     /// Ends the stroke: the next `paint` starts a new one.
     pub fn lift(&mut self) {
-        self.last_point = None;
+        self.engine.end();
     }
 
     /// Builds the RGBA8 update of one rectangle.
@@ -91,12 +93,12 @@ pub fn screen_to_image(position: (f32, f32), screen: (f32, f32), image: (f32, f3
     )
 }
 
-/// Returns the brush radius for a pressure; NaN counts as full pressure.
-fn radius(pressure: f32) -> f32 {
+/// Clamps a pressure to `0..=1`; NaN counts as full pressure.
+fn clean_pressure(pressure: f32) -> f32 {
     if pressure.is_nan() {
-        MAX_RADIUS
+        1.0
     } else {
-        MAX_RADIUS * pressure.clamp(0.0, 1.0)
+        pressure.clamp(0.0, 1.0)
     }
 }
 
@@ -144,24 +146,36 @@ mod tests {
         assert!(!is_ink(&drawing, 30, 10));
     }
 
-    /// More pressure gives a bigger radius.
+    /// A fast two-event stroke marks every pixel along the line.
     #[test]
-    fn more_pressure_gives_bigger_radius() {
-        assert!(radius(1.0) > radius(0.25));
-        assert_eq!(radius(0.0), 0.0);
+    fn fast_stroke_is_continuous() {
+        let mut drawing = Drawing::new(200, 20);
+        drawing.paint((10.5, 10.5), 1.0);
+        drawing.paint((180.5, 10.5), 1.0);
+        assert!((10..181).all(|x| is_ink(&drawing, x, 10)));
+    }
+
+    /// Pressure varies the width along a segment.
+    #[test]
+    fn pressure_varies_along_segment() {
+        let mut drawing = Drawing::new(200, 40);
+        drawing.paint((10.5, 20.5), 1.0);
+        drawing.paint((180.5, 20.5), 0.1);
+        assert!(is_ink(&drawing, 20, 14));
+        assert!(!is_ink(&drawing, 170, 14));
     }
 
     /// NaN pressure counts as full pressure.
     #[test]
     fn nan_pressure_is_full_pressure() {
-        assert_eq!(radius(f32::NAN), radius(1.0));
+        assert_eq!(clean_pressure(f32::NAN), 1.0);
     }
 
     /// Out-of-range pressure is clamped.
     #[test]
     fn out_of_range_pressure_is_clamped() {
-        assert_eq!(radius(3.0), radius(1.0));
-        assert_eq!(radius(-1.0), 0.0);
+        assert_eq!(clean_pressure(3.0), 1.0);
+        assert_eq!(clean_pressure(-1.0), 0.0);
     }
 
     /// Screen positions are scaled onto the image.
