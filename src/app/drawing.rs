@@ -9,6 +9,9 @@ use glam::Vec2;
 /// Radius of the brush, in canvas pixels, at full pressure.
 const MAX_RADIUS: f32 = 8.0;
 
+/// Share of the brush radius that is fully opaque.
+const HARDNESS: f32 = 0.8;
+
 /// Color of a blank image.
 const PAPER: Pixel = Pixel {
     r: 1.0,
@@ -69,7 +72,13 @@ impl Drawing {
             pressure: clean_pressure(pressure),
         };
         for dab in self.engine.push(sample) {
-            stamp_disk(&mut self.raster, (dab.pos.x, dab.pos.y), dab.radius, INK);
+            stamp_disk(
+                &mut self.raster,
+                (dab.pos.x, dab.pos.y),
+                dab.radius,
+                HARDNESS,
+                INK,
+            );
         }
     }
 
@@ -106,9 +115,9 @@ fn clean_pressure(pressure: f32) -> f32 {
 mod tests {
     use super::*;
 
-    /// Tells whether the pixel holds ink.
+    /// Tells whether the pixel is (nearly) solid ink.
     fn is_ink(drawing: &Drawing, x: usize, y: usize) -> bool {
-        drawing.raster.get(x, y) == Some(INK)
+        drawing.raster.get(x, y).is_some_and(|p| p.r < 0.2)
     }
 
     /// A new image is white.
