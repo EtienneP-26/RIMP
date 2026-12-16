@@ -120,6 +120,24 @@ mod tests {
         drawing.raster.get(x, y).is_some_and(|p| p.r < 0.2)
     }
 
+    /// Tells whether the pixel at `(x, y)` received any ink.
+    fn is_touched(drawing: &Drawing, x: usize, y: usize) -> bool {
+        drawing.raster.get(x, y).is_some_and(|p| p.r < PAPER.r)
+    }
+
+    /// Asserts that every point sampled 0.5 px apart on the segment received ink.
+    fn assert_line_inked(drawing: &Drawing, from: (f32, f32), to: (f32, f32)) {
+        let length = (to.0 - from.0).hypot(to.1 - from.1);
+        let steps = (length / 0.5).ceil() as usize;
+        for i in 0..=steps {
+            let t = i as f32 / steps as f32;
+            let x = from.0 + (to.0 - from.0) * t;
+            let y = from.1 + (to.1 - from.1) * t;
+            let (px, py) = (x.floor() as usize, y.floor() as usize);
+            assert!(is_touched(drawing, px, py), "hole at ({x}, {y})");
+        }
+    }
+
     /// A new image is white.
     #[test]
     fn new_image_is_white() {
@@ -162,6 +180,46 @@ mod tests {
         drawing.paint((10.5, 10.5), 1.0);
         drawing.paint((180.5, 10.5), 1.0);
         assert!((10..181).all(|x| is_ink(&drawing, x, 10)));
+    }
+
+    /// A single long jump at full pressure leaves no hole on its centre line.
+    #[test]
+    fn long_jump_leaves_no_hole() {
+        let mut drawing = Drawing::new(420, 320);
+        drawing.paint((10.5, 10.5), 1.0);
+        drawing.paint((390.5, 290.5), 1.0);
+        assert_line_inked(&drawing, (10.5, 10.5), (390.5, 290.5));
+    }
+
+    /// Long jumps with pressure rising from 0.1 to 1 leave no hole.
+    #[test]
+    fn varying_pressure_jumps_leave_no_hole() {
+        let points = [
+            ((10.5, 10.5), 0.1),
+            ((110.5, 60.5), 0.4),
+            ((210.5, 160.5), 0.7),
+            ((390.5, 290.5), 1.0),
+        ];
+        let mut drawing = Drawing::new(420, 320);
+        for (point, pressure) in points {
+            drawing.paint(point, pressure);
+        }
+        for pair in points.windows(2) {
+            assert_line_inked(&drawing, pair[0].0, pair[1].0);
+        }
+    }
+
+    /// A zig-zag of large jumps leaves no hole on any of its segments.
+    #[test]
+    fn zig_zag_jumps_leave_no_hole() {
+        let points = [(10.5, 10.5), (390.5, 290.5), (10.5, 290.5), (390.5, 10.5)];
+        let mut drawing = Drawing::new(420, 320);
+        for point in points {
+            drawing.paint(point, 1.0);
+        }
+        for pair in points.windows(2) {
+            assert_line_inked(&drawing, pair[0], pair[1]);
+        }
     }
 
     /// Pressure varies the width along a segment.
