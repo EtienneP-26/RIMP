@@ -1,7 +1,7 @@
 //! The image being painted and the stroke in progress.
 
-use crate::brush::stamp_disk;
-use crate::brush::stroke::{Sample, StrokeEngine};
+use crate::brush::stroke::{Dab, Sample, StrokeEngine};
+use crate::brush::{Tool, stamp_disk, stamp_hard_disk};
 use crate::core::{Pixel, Raster};
 use crate::io::pixels_to_rgba8;
 use glam::Vec2;
@@ -31,19 +31,31 @@ const INK: Pixel = Pixel {
 /// A changed rectangle `(x, y, width, height)` and its RGBA8 bytes.
 pub type TileUpdate = ((usize, usize, usize, usize), Vec<u8>);
 
-/// The image and the engine shaping the stroke in progress.
+/// The image, the engine shaping the stroke in progress and the tool painting it.
 pub struct Drawing {
     raster: Raster,
     engine: StrokeEngine,
+    tool: Tool,
 }
 
 impl Drawing {
-    /// Creates a blank white image.
+    /// Creates a blank white image, painted with the brush.
     pub fn new(width: usize, height: usize) -> Self {
         Self {
             raster: Raster::new(width, height, PAPER),
             engine: StrokeEngine::new(MAX_RADIUS),
+            tool: Tool::default(),
         }
+    }
+
+    /// Returns the tool in use.
+    pub fn tool(&self) -> Tool {
+        self.tool
+    }
+
+    /// Picks the tool for the next dabs.
+    pub fn set_tool(&mut self, tool: Tool) {
+        self.tool = tool;
     }
 
     /// Returns the image size as `(width, height)`.
@@ -72,13 +84,16 @@ impl Drawing {
             pressure: clean_pressure(pressure),
         };
         for dab in self.engine.push(sample) {
-            stamp_disk(
-                &mut self.raster,
-                (dab.pos.x, dab.pos.y),
-                dab.radius,
-                HARDNESS,
-                INK,
-            );
+            self.stamp(dab);
+        }
+    }
+
+    /// Paints one dab with the current tool.
+    fn stamp(&mut self, dab: Dab) {
+        let center = (dab.pos.x, dab.pos.y);
+        match self.tool {
+            Tool::Brush => stamp_disk(&mut self.raster, center, dab.radius, HARDNESS, INK),
+            Tool::Pencil => stamp_hard_disk(&mut self.raster, center, dab.radius, INK),
         }
     }
 
@@ -220,6 +235,34 @@ mod tests {
         for pair in points.windows(2) {
             assert_line_inked(&drawing, pair[0], pair[1]);
         }
+    }
+
+    /// Counts the pixels that are neither paper nor solid ink.
+    fn partial_pixels(drawing: &Drawing) -> usize {
+        let pixels = drawing.raster.pixels();
+        pixels.iter().filter(|p| **p != PAPER && **p != INK).count()
+    }
+
+    /// The brush is the default tool.
+    #[test]
+    fn brush_is_default_tool() {
+        assert_eq!(Drawing::new(4, 4).tool(), Tool::Brush);
+    }
+
+    /// The brush leaves soft edges, the pencil none.
+    #[test]
+    fn pencil_leaves_no_soft_edge() {
+        let stroke = |tool| {
+            let mut drawing = Drawing::new(120, 60);
+            drawing.set_tool(tool);
+            drawing.paint((10.3, 12.7), 1.0);
+            drawing.paint((100.6, 45.2), 0.6);
+            drawing
+        };
+        assert!(partial_pixels(&stroke(Tool::Brush)) > 0);
+        let pencil = stroke(Tool::Pencil);
+        assert_eq!(partial_pixels(&pencil), 0);
+        assert_line_inked(&pencil, (10.3, 12.7), (100.6, 45.2));
     }
 
     /// Pressure varies the width along a segment.

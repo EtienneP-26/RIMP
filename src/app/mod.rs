@@ -23,6 +23,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
 use winit::window::{Window, WindowId};
 
+use crate::brush::Tool;
 use crate::core::viewport::Viewport;
 use debug::DebugStats;
 use drawing::{Drawing, screen_to_image};
@@ -133,17 +134,26 @@ impl App {
         }
     }
 
-    /// Handles R (hold to rotate) and M (press to mirror).
+    /// Handles R (hold to rotate), M (mirror), B (brush) and P (pencil).
     fn track_letter_key(&mut self, event: &KeyEvent) {
         let letter = event.logical_key.to_text().map(str::to_lowercase);
+        let pressed = event.state.is_pressed() && !event.repeat;
         match letter.as_deref() {
             Some("r") => self.view_input.set_rotate(event.state.is_pressed()),
-            Some("m") if event.state.is_pressed() && !event.repeat => {
+            Some("m") if pressed => {
                 self.view_input.toggle_mirror(&mut self.viewport);
                 self.request_redraw();
             }
+            Some("b") if pressed => self.pick_tool(Tool::Brush),
+            Some("p") if pressed => self.pick_tool(Tool::Pencil),
             _ => {}
         }
+    }
+
+    /// Switches the painting tool and refreshes the debug window.
+    fn pick_tool(&mut self, tool: Tool) {
+        self.drawing.set_tool(tool);
+        self.request_redraw();
     }
 
     /// Zooms the view on Ctrl + wheel (line or pixel deltas).
@@ -270,7 +280,8 @@ impl App {
         gpu.set_viewport(&self.viewport);
         self.stats.begin_frame();
         let start = Instant::now();
-        gpu.render(BACKGROUND, window, |ctx| self.stats.show(ctx));
+        let tool = self.drawing.tool();
+        gpu.render(BACKGROUND, window, |ctx| self.stats.show(ctx, tool));
         self.stats.end_frame(start.elapsed());
     }
 }
