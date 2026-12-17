@@ -119,9 +119,11 @@ Repères : v1.0.0 vers mi-avril 2027 (environ 41 jours de travail), fin de la ro
 | v0.6.0 | Pinceau à tampons | Le trait n'est plus un disque par événement. `StrokeEngine` pose des tampons (les empreintes rondes du pinceau) à intervalles réguliers le long du chemin, avec position et pression interpolées (espacement d'environ 10 % du diamètre, 1 pixel minimum). Tous les événements reçus entre deux images sont traités (`Sample`), pas seulement le dernier. |
 | v0.6.1 | Forme du tampon | `dab_alpha` : le bord du tampon est adouci selon la dureté, avec au moins 1 pixel d'anti-aliasing. |
 | v0.6.2 | Aucun trou | Tests automatiques : un trait rapide ne laisse aucun trou, même quand la pression varie. |
-| v0.6.3 | Filtre « 1 € » | Lissage de la position : peu de tremblement quand le stylet va lentement, peu de retard quand il va vite. |
-| v0.6.4 | Courbe de pression | La pression est transformée par `p.powf(gamma)` pour régler la sensibilité du pinceau. |
-| v0.6.5 | Stabilisateur | Stabilisateur « fil tendu » optionnel, utile pour le lineart : le trait suit le stylet avec un fil de longueur réglable. |
+| v0.6.3 | Taille du canevas | `--size LARGEUR HAUTEUR` au lancement choisit la taille du canevas (4000×3000 par défaut, 8192 au maximum, la limite de texture du GPU). |
+| v0.6.4 | Crayon | Un second outil, le crayon, pose des pixels pleins sans dégradé ni anti-aliasing (utile pour le pixel art). B choisit le pinceau, P le crayon. |
+| v0.6.5 | Filtre « 1 € » | Lissage de la position : peu de tremblement quand le stylet va lentement, peu de retard quand il va vite. |
+| v0.6.6 | Courbe de pression | La pression est transformée par `p.powf(gamma)` pour régler la sensibilité du pinceau. |
+| v0.6.7 | Stabilisateur | Stabilisateur « fil tendu » optionnel, utile pour le lineart : le trait suit le stylet avec un fil de longueur réglable. |
 
 ### Trait en cours et rejeu
 
