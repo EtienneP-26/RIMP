@@ -1,6 +1,7 @@
 //! The application: window, event handling and drawing loop.
 
 mod canvas;
+mod cli;
 mod debug;
 mod drawing;
 mod gpu;
@@ -40,9 +41,6 @@ const BACKGROUND: wgpu::Color = wgpu::Color {
     a: 1.0,
 };
 
-/// Size of the image the user paints on, in pixels.
-const IMAGE_SIZE: (usize, usize) = (4000, 3000);
-
 /// Pressure used when the device reports none (a mouse).
 const FULL_PRESSURE: f32 = 1.0;
 
@@ -64,13 +62,13 @@ struct App {
 }
 
 impl App {
-    /// Creates the application with an empty drawing.
-    fn new() -> Self {
+    /// Creates the application with an empty drawing of `(width, height)` pixels.
+    fn new(size: (usize, usize)) -> Self {
         Self {
             window: None,
             gpu: None,
             tablet: None,
-            drawing: Drawing::new(IMAGE_SIZE.0, IMAGE_SIZE.1),
+            drawing: Drawing::new(size.0, size.1),
             viewport: Viewport::default(),
             view_input: ViewInput::default(),
             cursor: (0.0, 0.0),
@@ -86,9 +84,13 @@ impl App {
             let size = window.inner_size();
             (size.width as f32, size.height as f32)
         });
-        let image = (IMAGE_SIZE.0 as f32, IMAGE_SIZE.1 as f32);
+        screen_to_image(position, screen, self.image_size().into())
+    }
 
-        screen_to_image(position, screen, image)
+    /// Returns the image size in pixels.
+    fn image_size(&self) -> Vec2 {
+        let (width, height) = self.drawing.size();
+        Vec2::new(width as f32, height as f32)
     }
 
     /// Converts a position in the window (physical pixels) into a position on the image.
@@ -99,7 +101,7 @@ impl App {
     /// Pans or rotates the view if a trigger is held; returns `true` if the move navigated.
     fn pan_to(&mut self, position: (f32, f32)) -> bool {
         let view_position = self.to_view_space(position).into();
-        let center = Vec2::new(IMAGE_SIZE.0 as f32, IMAGE_SIZE.1 as f32) / 2.0;
+        let center = self.image_size() / 2.0;
         self.view_input.set_center(center);
         let moved = self
             .view_input
@@ -328,12 +330,14 @@ impl ApplicationHandler for App {
     }
 }
 
-/// Opens the RIMP window and runs until it is closed.
+/// Reads the command line, opens the RIMP window and runs until it is closed.
 pub fn run() -> Result<(), Box<dyn Error>> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let size = cli::parse_size(&args)?;
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Wait);
 
-    event_loop.run_app(&mut App::new())?;
+    event_loop.run_app(&mut App::new(size))?;
     Ok(())
 }
 
