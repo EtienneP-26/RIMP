@@ -28,7 +28,7 @@ pub fn to_physical(position: (f32, f32), scale_factor: f32) -> (f32, f32) {
     (position.0 * scale_factor, position.1 * scale_factor)
 }
 
-/// Converts a position on the screen-fitted image to a canvas position.
+/// Converts a window position (physical pixels) to a canvas position.
 pub fn to_canvas(position: (f32, f32), viewport: &Viewport) -> (f32, f32) {
     let p = viewport.screen_to_canvas(Vec2::new(position.0, position.1));
     (p.x, p.y)
