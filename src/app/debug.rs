@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use crate::brush::Tool;
+
 /// Pressure, event count and frame time.
 #[derive(Default)]
 pub struct DebugStats {
@@ -30,12 +32,13 @@ impl DebugStats {
     }
 
     /// Draws the debug window.
-    pub fn show(&self, ctx: &egui::Context) {
-        egui::Window::new("Debug").show(ctx, |ui| self.fill(ui));
+    pub fn show(&self, ctx: &egui::Context, tool: Tool) {
+        egui::Window::new("Debug").show(ctx, |ui| self.fill(ui, tool));
     }
 
     /// Writes the labels into the window.
-    fn fill(&self, ui: &mut egui::Ui) {
+    fn fill(&self, ui: &mut egui::Ui, tool: Tool) {
+        ui.label(format!("Outil : {} (B / P)", tool_name(tool)));
         ui.label(format!("Pression : {:.2}", self.pressure));
         ui.label(format!("Événements par image : {}", self.events_per_frame));
         ui.label(format!(
@@ -45,9 +48,24 @@ impl DebugStats {
     }
 }
 
+/// Returns the French name of a tool, as shown to the user.
+fn tool_name(tool: Tool) -> &'static str {
+    match tool {
+        Tool::Brush => "pinceau",
+        Tool::Pencil => "crayon",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each tool has its own name.
+    #[test]
+    fn tools_have_names() {
+        assert_eq!(tool_name(Tool::Brush), "pinceau");
+        assert_eq!(tool_name(Tool::Pencil), "crayon");
+    }
 
     /// Events are counted per frame.
     #[test]
