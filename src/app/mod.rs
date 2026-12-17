@@ -26,7 +26,7 @@ use winit::window::{Window, WindowId};
 use crate::brush::Tool;
 use crate::core::viewport::Viewport;
 use debug::DebugStats;
-use drawing::{Drawing, screen_to_image};
+use drawing::Drawing;
 use gpu::Gpu;
 use pen::PenEvent;
 use view_input::ViewInput;
@@ -55,6 +55,7 @@ struct App {
     tablet: Option<Manager>,
     drawing: Drawing,
     viewport: Viewport,
+    fitted: Viewport,
     view_input: ViewInput,
     cursor: (f32, f32),
     pressed: bool,
@@ -71,6 +72,7 @@ impl App {
             tablet: None,
             drawing: Drawing::new(size.0, size.1),
             viewport: Viewport::default(),
+            fitted: Viewport::default(),
             view_input: ViewInput::default(),
             cursor: (0.0, 0.0),
             pressed: false,
@@ -79,13 +81,12 @@ impl App {
         }
     }
 
-    /// Converts a position in the window (physical pixels) into the view's screen space.
-    fn to_view_space(&self, position: (f32, f32)) -> (f32, f32) {
-        let screen = self.window.as_ref().map_or((1.0, 1.0), |window| {
+    /// Returns the window's inner size in physical pixels.
+    fn window_size(&self) -> Vec2 {
+        self.window.as_ref().map_or(Vec2::ONE, |window| {
             let size = window.inner_size();
-            (size.width as f32, size.height as f32)
-        });
-        screen_to_image(position, screen, self.image_size().into())
+            Vec2::new(size.width as f32, size.height as f32)
+        })
     }
 
     /// Returns the image size in pixels.
@@ -94,19 +95,24 @@ impl App {
         Vec2::new(width as f32, height as f32)
     }
 
+    /// Shows the whole image centred in the window, and remembers that view.
+    fn fit_view(&mut self) {
+        self.viewport = Viewport::fit(self.image_size(), self.window_size());
+        self.fitted = self.viewport;
+        self.request_redraw();
+    }
+
     /// Converts a position in the window (physical pixels) into a position on the image.
     fn to_image(&self, position: (f32, f32)) -> (f32, f32) {
-        pen::to_canvas(self.to_view_space(position), &self.viewport)
+        pen::to_canvas(position, &self.viewport)
     }
 
     /// Pans or rotates the view if a trigger is held; returns `true` if the move navigated.
     fn pan_to(&mut self, position: (f32, f32)) -> bool {
-        let view_position = self.to_view_space(position).into();
-        let center = self.image_size() / 2.0;
-        self.view_input.set_center(center);
+        self.view_input.set_center(self.window_size() / 2.0);
         let moved = self
             .view_input
-            .cursor_moved(view_position, &mut self.viewport);
+            .cursor_moved(position.into(), &mut self.viewport);
         if moved {
             self.request_redraw();
         }
@@ -235,11 +241,14 @@ impl App {
         self.paint(point, pressure);
     }
 
-    /// Resizes the GPU surface and redraws.
+    /// Resizes the GPU surface, refits the view if the user has not moved it, and redraws.
     fn on_resized(&mut self, width: u32, height: u32) {
         if let (Some(gpu), Some(window)) = (&mut self.gpu, &self.window) {
             gpu.resize(width, height);
             window.request_redraw();
+        }
+        if self.viewport == self.fitted {
+            self.fit_view();
         }
     }
 
@@ -297,6 +306,7 @@ impl ApplicationHandler for App {
                 self.tablet = connect_tablet(&window);
                 self.window = Some(window);
                 self.gpu = Some(gpu);
+                self.fit_view();
             }
             Err(error) => {
                 eprintln!("rimp: cannot start the window: {error}");

@@ -18,6 +18,7 @@ use super::canvas::Canvas;
 use super::drawing::TileUpdate;
 use super::overlay::{Overlay, OverlayFrame};
 use crate::core::viewport::Viewport;
+use glam::Vec2;
 
 /// The GPU objects needed to draw into one window.
 pub struct Gpu {
@@ -73,9 +74,10 @@ impl Gpu {
         }
     }
 
-    /// Sends the viewport to the canvas shader.
+    /// Sends the viewport and the window size to the canvas shader.
     pub fn set_viewport(&self, viewport: &Viewport) {
-        self.canvas.set_viewport(&self.queue, viewport);
+        let screen = Vec2::new(self.config.width as f32, self.config.height as f32);
+        self.canvas.set_viewport(&self.queue, viewport, screen);
     }
 
     /// Gives a window event to the interface.

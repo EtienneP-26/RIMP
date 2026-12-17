@@ -89,10 +89,11 @@ impl Canvas {
         write_tile_mips(queue, &self.texture, self.size, (x, y), (w, h), rgba);
     }
 
-    /// Sends the viewport to the shader and picks the filter for its zoom.
-    pub fn set_viewport(&self, queue: &Queue, viewport: &Viewport) {
+    /// Sends the viewport and the window size (pixels) to the shader, and picks the filter.
+    pub fn set_viewport(&self, queue: &Queue, viewport: &Viewport, screen: Vec2) {
         self.filter.set(filter_for_zoom(viewport.zoom));
-        let bytes = view_bytes(viewport, self.size.width, self.size.height);
+        let canvas = Vec2::new(self.size.width as f32, self.size.height as f32);
+        let bytes = view_bytes(viewport, screen, canvas);
         queue.write_buffer(&self.view_buffer, 0, &bytes);
     }
 
@@ -117,17 +118,16 @@ fn filter_for_zoom(zoom: f32) -> FilterMode {
     }
 }
 
-/// Builds the matrix taking a screen uv to a canvas uv.
-fn uv_matrix(viewport: &Viewport, width: u32, height: u32) -> Mat3 {
-    let size = Vec2::new(width.max(1) as f32, height.max(1) as f32);
-    Mat3::from_diagonal(size.recip().extend(1.0))
+/// Builds the matrix taking a screen uv to a canvas uv: window pixels, then canvas pixels.
+fn uv_matrix(viewport: &Viewport, screen: Vec2, canvas: Vec2) -> Mat3 {
+    Mat3::from_diagonal(canvas.max(Vec2::ONE).recip().extend(1.0))
         * viewport.matrix().inverse()
-        * Mat3::from_diagonal(size.extend(1.0))
+        * Mat3::from_diagonal(screen.extend(1.0))
 }
 
 /// Builds the uniform bytes: a mat3x3 as three columns padded to 16 bytes.
-fn view_bytes(viewport: &Viewport, width: u32, height: u32) -> [u8; 48] {
-    let m = uv_matrix(viewport, width, height);
+fn view_bytes(viewport: &Viewport, screen: Vec2, canvas: Vec2) -> [u8; 48] {
+    let m = uv_matrix(viewport, screen, canvas);
     let mut bytes = [0u8; 48];
     for (i, col) in [m.x_axis, m.y_axis, m.z_axis].iter().enumerate() {
         for (j, v) in col.to_array().iter().enumerate() {
@@ -168,9 +168,10 @@ fn create_sampler(device: &Device, filter: FilterMode) -> Sampler {
 
 /// Creates the uniform buffer holding the default viewport.
 fn create_view_buffer(device: &Device, width: u32, height: u32) -> Buffer {
+    let size = Vec2::new(width as f32, height as f32);
     device.create_buffer_init(&BufferInitDescriptor {
         label: Some("canvas view"),
-        contents: &view_bytes(&Viewport::default(), width, height),
+        contents: &view_bytes(&Viewport::default(), size, size),
         usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
     })
 }
@@ -425,9 +426,20 @@ mod tests {
     /// An identity viewport leaves the uv unchanged.
     #[test]
     fn identity_viewport_keeps_uv() {
-        let m = uv_matrix(&Viewport::default(), 1024, 768);
+        let size = Vec2::new(1024.0, 768.0);
+        let m = uv_matrix(&Viewport::default(), size, size);
         let uv = m.transform_point2(Vec2::new(0.25, 0.75));
         assert!((uv - Vec2::new(0.25, 0.75)).length() < 1e-5);
+    }
+
+    /// A canvas of another size than the window is not stretched: one pixel stays one pixel.
+    #[test]
+    fn canvas_is_not_stretched_to_window() {
+        let screen = Vec2::new(800.0, 600.0);
+        let canvas = Vec2::new(1000.0, 1000.0);
+        let m = uv_matrix(&Viewport::default(), screen, canvas);
+        let uv = m.transform_point2(Vec2::new(0.5, 0.5));
+        assert!((uv - Vec2::new(0.4, 0.3)).length() < 1e-5);
     }
 
     /// Zooming maps the uv around the offset.
@@ -437,7 +449,8 @@ mod tests {
             zoom: 2.0,
             ..Default::default()
         };
-        let uv = uv_matrix(&v, 100, 100).transform_point2(Vec2::new(0.5, 0.5));
+        let size = Vec2::new(100.0, 100.0);
+        let uv = uv_matrix(&v, size, size).transform_point2(Vec2::new(0.5, 0.5));
         assert!((uv - Vec2::new(0.25, 0.25)).length() < 1e-5);
     }
 }

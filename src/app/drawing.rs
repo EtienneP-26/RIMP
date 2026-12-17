@@ -109,14 +109,6 @@ impl Drawing {
     }
 }
 
-/// Converts a screen position into an image position by simple scaling.
-pub fn screen_to_image(position: (f32, f32), screen: (f32, f32), image: (f32, f32)) -> (f32, f32) {
-    (
-        position.0 * image.0 / screen.0.max(1.0),
-        position.1 * image.1 / screen.1.max(1.0),
-    )
-}
-
 /// Clamps a pressure to `0..=1`; NaN counts as full pressure.
 fn clean_pressure(pressure: f32) -> f32 {
     if pressure.is_nan() {
@@ -286,13 +278,6 @@ mod tests {
     fn out_of_range_pressure_is_clamped() {
         assert_eq!(clean_pressure(3.0), 1.0);
         assert_eq!(clean_pressure(-1.0), 0.0);
-    }
-
-    /// Screen positions are scaled onto the image.
-    #[test]
-    fn screen_to_image_scales() {
-        let point = screen_to_image((400.0, 300.0), (800.0, 600.0), (1024.0, 768.0));
-        assert_eq!(point, (512.0, 384.0));
     }
 
     /// RGBA8 output has four bytes per pixel.

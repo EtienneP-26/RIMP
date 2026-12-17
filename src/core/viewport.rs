@@ -33,6 +33,18 @@ impl Default for Viewport {
 }
 
 impl Viewport {
+    /// View showing the whole canvas centred on the screen, with its proportions kept.
+    pub fn fit(canvas: Vec2, screen: Vec2) -> Self {
+        let zoom = (screen / canvas.max(Vec2::ONE))
+            .min_element()
+            .clamp(MIN_ZOOM, MAX_ZOOM);
+        Self {
+            offset: (screen - canvas * zoom) / 2.0,
+            zoom,
+            ..Self::default()
+        }
+    }
+
     /// Affine transform canvas -> screen.
     fn affine(&self) -> Affine2 {
         let sx = if self.mirror { -self.zoom } else { self.zoom };
@@ -92,6 +104,35 @@ mod tests {
         let v = Viewport::default();
         assert_eq!(v.canvas_to_screen(Vec2::new(3.0, 4.0)), Vec2::new(3.0, 4.0));
         check(v);
+    }
+
+    /// Checks a fitted wide canvas touches the screen sides and is centred vertically.
+    #[test]
+    fn fit_keeps_proportions_and_centres() {
+        let screen = Vec2::new(1000.0, 1000.0);
+        let v = Viewport::fit(Vec2::new(2000.0, 1000.0), screen);
+        assert_eq!(v.zoom, 0.5);
+        assert_eq!(v.canvas_to_screen(Vec2::ZERO), Vec2::new(0.0, 250.0));
+        assert_eq!(
+            v.canvas_to_screen(Vec2::new(2000.0, 1000.0)),
+            Vec2::new(1000.0, 750.0)
+        );
+    }
+
+    /// Checks a tall canvas is limited by the screen height.
+    #[test]
+    fn fit_tall_canvas_uses_height() {
+        let v = Viewport::fit(Vec2::new(100.0, 400.0), Vec2::new(800.0, 600.0));
+        assert_eq!(v.zoom, 1.5);
+        assert_eq!(v.offset, Vec2::new(325.0, 0.0));
+    }
+
+    /// Checks the fitted zoom stays within the allowed range.
+    #[test]
+    fn fit_zoom_is_clamped() {
+        let screen = Vec2::new(800.0, 600.0);
+        assert_eq!(Viewport::fit(Vec2::new(1.0, 1.0), screen).zoom, MAX_ZOOM);
+        assert_eq!(Viewport::fit(Vec2::new(1e6, 1e6), screen).zoom, MIN_ZOOM);
     }
 
     /// Checks zoomed views round trip.
