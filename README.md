@@ -86,6 +86,12 @@ cargo run --release
 
 Utilise toujours `--release` pour juger la sensation du trait : le mode debug peut être 10 à 50 fois plus lent.
 
+Le canevas fait 4000×3000 pixels par défaut. Pour choisir une autre taille (largeur puis hauteur, de 1 à 8192) :
+```bash
+cargo run --release -- --size 1920 1080
+```
+Le `--` sépare les options de cargo de celles de RIMP. Sans lui, cargo croit que `--size` est pour lui et refuse la commande.
+
 Pour travailler dans le conteneur Docker :
 ```bash
 docker compose run --rm env
